@@ -62,6 +62,15 @@ The dashboard reads files that these write. None of them are in this repo:
 Factory holdout scenarios are kept in `~/.claude/factory-holdout/<repo>/` on purpose, outside every
 repo, and the dashboard does not read them.
 
+The source of all three is the [claude-mods](https://github.com/Tihi321/claude-mods) repo
+(`skills/`, `agents/`); `node install.js --skills-only` there copies them into `~/.claude`. Edit them
+in claude-mods and reinstall, not in `~/.claude`, or the next install overwrites your edits.
+
+## Updating another machine
+
+See [docs/sync-another-copy.md](docs/sync-another-copy.md): a prompt to paste into Claude Code on
+the other machine, and the full list of what changed.
+
 ## Factory tab
 
 One card per repo with a `factory/board.json`:
