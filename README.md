@@ -6,14 +6,73 @@ folders; a tiny HTTP server on `127.0.0.1` serves it with one static page. Scree
 Requests, Tickets, Factory (gate/holdout per job, lessons, mutation score, recurring failures), Stale,
 Sessions, Settings.
 
-## Run
+This repo is only the dashboard. The workflows that produce the state it shows live in
+`~/.claude` (see [Where the workflows live](#where-the-workflows-live)).
+
+## Quick start
+
+Requires Node >= 20. No `npm install`: there are no dependencies.
 
 ```
+cd C:/projects/Personal/software-factory
 fnm exec --using default node src/server.js
 ```
 
-Then open http://127.0.0.1:4317/. Requires Node >= 20 (on this machine:
-`fnm exec --using default node src/server.js`; the npm scripts below exist, but `fnm exec ... npm` may not resolve here). No `npm install` is needed; there are no dependencies.
+The server prints `Dashboard: http://127.0.0.1:4317/ (read-only)`. Open that URL; the page refreshes
+itself every 20 seconds and the Refresh button rescans now. Stop the server with `Ctrl+C`.
+
+- Scan other folders for this run: `fnm exec --using default node src/server.js --roots "C:/projects/Personal;~/work"`.
+  To make it permanent, copy `config.local.example.json` to `config.local.json` and edit `roots`.
+- Change the port: set `"port"` in `config.local.json` (there is no `--port` flag), then restart.
+- Port already in use: another dashboard is still running; stop it or pick another port.
+- Without fnm, plain `node src/server.js` works the same; `npm start` runs it too.
+- Try it on the test fixtures: `fnm exec --using default node src/server.js --roots "C:/projects/Personal/software-factory/test/fixtures/projects"`.
+- Get the index without the UI: `fnm exec --using default node src/cli.js scan --stats` (counts) or
+  `... scan --out index.json` (full JSON).
+- Run the tests: `fnm exec --using default node --test`.
+
+## Where things are
+
+| Path | What it is |
+|---|---|
+| `src/server.js` | HTTP server (entry point): `GET /` serves `public/`, `GET /api/index` returns the scan (cached `cacheSeconds`, `?refresh=1` rescans) |
+| `src/cli.js` | command line: `scan` (print or `--out` the index) and `sweep` (stale-request report) |
+| `src/scan/index.js` | builds the index: config loading, linking tickets and requests, inbox, recurring failures |
+| `src/scan/discover.js` | finds repos under the roots (`maxDepth`, `exclude`) |
+| `src/scan/requests.js` | director request files, `.claude/director/requests/REQ-*.md` |
+| `src/scan/tickets.js` | ticket folders, `.claude/tickets/*/` and `.codex/tickets/*/` (plan, attention, events, discoveries) |
+| `src/scan/factory.js` | `/factory` state: `factory/board.json`, `lessons.md`, `lessons-proposed.md`, `mutations-report.md` |
+| `src/scan/sessions.js` | Claude Code sessions in `~/.claude/projects` (title, cwd, branch only) |
+| `src/scan/stale.js` | stale and "abandoned?" rules, sweep report |
+| `public/` | the page: `index.html`, `app.js`, `style.css` |
+| `config.json` | defaults; `config.local.json` (git-ignored) overrides it |
+| `docs/conventions.md` | the canonical format of every file the scanner reads |
+| `test/` | `node --test` suites and the fixture projects they scan |
+
+## Where the workflows live
+
+The dashboard reads files that these write. None of them are in this repo:
+
+| Workflow | Location | Writes (in each project) |
+|---|---|---|
+| `/factory` | `~/.claude/skills/factory/` (`SKILL.md`, `mutate.mjs`, `holdout_fence.mjs`, `dashboard.html`) and `~/.claude/agents/factory-*.md` | `factory/` (git-excluded): `board.json`, `jobs/`, `lessons.md`, `mutations.json`, `mutations-report.md` |
+| `/director` | `~/.claude/skills/director/`, `~/.claude/agents/director-*.md` | `.claude/director/requests/` |
+| `implement` | `~/.claude/skills/implement/`, `~/.claude/agents/implementer.md` | `.claude/tickets/<ticket>/` (`plan.md`, `events.jsonl`, ...) |
+
+Factory holdout scenarios are kept in `~/.claude/factory-holdout/<repo>/` on purpose, outside every
+repo, and the dashboard does not read them.
+
+## Factory tab
+
+One card per repo with a `factory/board.json`:
+
+- each job's stage, round, gate (`repo.md ## Verify` run by the orchestrator), holdout verdict and
+  approver decision; a job's note shows when it needs you;
+- lessons accepted, lessons proposed (also listed under Needs you until you accept or reject them);
+- the last `/factory mutate` score: planted bugs caught and escaped (escaped ones also go to Needs you).
+
+Below the cards, **Recurring failures** groups `verify.failed` events by their `data.fingerprint`
+across all tickets; a fingerprint seen in more than one ticket is highlighted.
 
 ## Read-only promise
 
