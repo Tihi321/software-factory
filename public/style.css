@@ -30,7 +30,8 @@ main { padding: 0 12px 24px; display: grid; gap: 8px; }
 .chip.waiting-on-user, .chip.blocked, .chip.attention { background: var(--violet-bg); color: var(--violet); border-color: var(--violet); }
 .chip.done, .chip.implemented { color: var(--green); border-color: var(--green); }
 .chip.in-progress, .chip.open { color: var(--blue); border-color: var(--blue); }
-.chip.stale, .chip.bad { color: var(--red); border-color: var(--red); }
+.chip.stale, .chip.bad, .chip.fail { color: var(--red); border-color: var(--red); }
+.chip.pass { color: var(--green); border-color: var(--green); }
 .chip.dropped, .chip.unknown { opacity: .7; }
 .chip.file { font-size: 11px; padding: 0 6px; }
 .bar { height: 6px; width: 90px; background: var(--line); border-radius: 3px; overflow: hidden; }

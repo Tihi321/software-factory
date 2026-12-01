@@ -70,10 +70,26 @@ test('inbox: attention, unlinked waiting request and needs-human job appear; ans
   assert.deepEqual(kinds.sort(), [
     'attention:Grp/new-style#NEW-01-feature/A-001',
     'factory:Grp/fact#factory/001-a',
+    'factory:Grp/fact#factory/lessons',
+    'factory:Grp/fact#factory/mutations',
     'request:Grp/new-style#REQ-0003',
   ]);
   const sinces = index.inbox.map((i) => i.since);
   assert.deepEqual(sinces, [...sinces].sort(), 'oldest first');
+});
+
+test('factory verification: gate/holdout per job, lessons, proposed (not rejected), mutation report; failures grouped by fingerprint across tickets', () => {
+  const f = index.factory[0];
+  assert.deepEqual([f.jobs[0].gate, f.jobs[0].holdout, f.jobs[1].gate], ['PASS', 'FAIL', null]);
+  assert.deepEqual([f.lessons, f.proposed], [2, 1]);
+  assert.deepEqual(f.mutations, { at: '2026-11-01T08:00:00Z', caught: 5, escaped: 1, notInjected: 0, escapedIds: ['add-made-constant'] });
+
+  assert.deepEqual(index.failures.map((g) => [g.fingerprint, g.count, g.tickets.length]), [
+    ['node --test:scan.test.js > inbox order', 2, 2],
+    ['tsc:TS2322', 1, 1],
+  ], 'widest spread first; events without a fingerprint are not grouped');
+  const top = index.failures[0];
+  assert.deepEqual([top.first, top.last, top.detail], ['2026-10-20T09:00:00.000Z', '2026-10-21T09:00:00.000Z', 'inbox order wrong again']);
 });
 
 test('stale: idle in-progress request is flagged at a fixed now, done request is not, sweep lists it', () => {
@@ -122,7 +138,7 @@ test('config precedence (env over local over base) and exclude patterns', async 
 test('index shape: three repos discovered and every C3 key present, unknowns are null', () => {
   assert.deepEqual(index.repos.map((r) => r.repo), ['Grp/fact', 'Grp/new-style', 'Grp/old-style']);
   assert.equal(index.version, 1);
-  for (const k of ['generatedAt', 'scanMs', 'roots', 'repos', 'requests', 'tickets', 'factory', 'sessions', 'inbox', 'errors']) {
+  for (const k of ['generatedAt', 'scanMs', 'roots', 'repos', 'requests', 'tickets', 'factory', 'failures', 'sessions', 'inbox', 'errors']) {
     assert.ok(k in index, k);
   }
   const reqKeys = ['key', 'repo', 'id', 'title', 'status', 'path', 'created', 'updated', 'file', 'links', 'pieces',

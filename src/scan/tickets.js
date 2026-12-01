@@ -57,6 +57,7 @@ export function parseEvents(text) {
   let badLines = 0;
   let last = null;
   const recent = [];
+  const failures = new Map(); // verify.failed fingerprint -> { fingerprint, count, first, last, detail }
   for (const line of text.split('\n')) {
     if (line.trim() === '') continue;
     let o;
@@ -67,8 +68,16 @@ export function parseEvents(text) {
       ticket: str(o.ticket), detail: str(o.detail), data: o.data && typeof o.data === 'object' && !Array.isArray(o.data) ? o.data : null };
     recent.push(last);
     if (recent.length > 10) recent.shift();
+    const fp = last.type === 'verify.failed' ? str(last.data?.fingerprint) : null;
+    if (fp) {
+      const f = failures.get(fp) ?? { fingerprint: fp, count: 0, first: last.ts, last: last.ts, detail: last.detail };
+      f.count++;
+      f.last = last.ts;
+      f.detail = last.detail ?? f.detail;
+      failures.set(fp, f);
+    }
   }
-  return { count, badLines, last, recent: recent.reverse() };
+  return { count, badLines, last, recent: recent.reverse(), failures: [...failures.values()] };
 }
 
 async function readTicket(repo, harness, name, dir, errors) {
@@ -125,7 +134,7 @@ async function readTicket(repo, harness, name, dir, errors) {
     const t = await readText(`${dir}/attention.md`);
     if (t !== null) attention = parseAttention(t);
   }
-  let events = { count: 0, badLines: 0, last: null, recent: [] };
+  let events = { count: 0, badLines: 0, last: null, recent: [], failures: [] };
   if (files.events) {
     const t = await readText(`${dir}/events.jsonl`);
     if (t !== null) events = parseEvents(t);

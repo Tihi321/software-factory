@@ -147,8 +147,31 @@ export async function scanAll(config, { now = new Date() } = {}) {
       if (j.stage === 'needs-human') inbox.push({ kind: 'factory', key: `${f.repo}#factory/${j.id}`, repo: f.repo,
         title: j.title ?? j.id, since: maxIso(j.updated), detail: j.note });
     }
+    if (f.proposed > 0) inbox.push({ kind: 'factory', key: `${f.repo}#factory/lessons`, repo: f.repo,
+      title: `${f.proposed} proposed lesson${f.proposed === 1 ? '' : 's'} waiting for your yes`, since: null,
+      detail: 'factory/lessons-proposed.md' });
+    if (f.mutations?.escaped > 0) inbox.push({ kind: 'factory', key: `${f.repo}#factory/mutations`, repo: f.repo,
+      title: `${f.mutations.escaped} planted bug${f.mutations.escaped === 1 ? '' : 's'} escaped the gate`,
+      since: maxIso(f.mutations.at), detail: f.mutations.escapedIds.join(', ') || null });
   }
   inbox.sort((a, b) => (a.since === null) - (b.since === null) || String(a.since).localeCompare(String(b.since)));
+
+  // Recurring failures: verify.failed fingerprints across tickets, widest spread first.
+  const byFp = new Map();
+  for (const t of tickets) {
+    for (const f of t.events.failures) {
+      const g = byFp.get(f.fingerprint) ?? { fingerprint: f.fingerprint, count: 0, tickets: [], first: null, last: null, detail: null };
+      g.count += f.count;
+      g.tickets.push(t.key);
+      const first = maxIso(f.first);
+      if (first && (g.first === null || first < g.first)) g.first = first;
+      const last = maxIso(g.last, f.last);
+      if (last !== g.last) { g.last = last; g.detail = f.detail; }
+      byFp.set(f.fingerprint, g);
+    }
+  }
+  const failures = [...byFp.values()].sort((a, b) => b.tickets.length - a.tickets.length || b.count - a.count
+    || String(b.last).localeCompare(String(a.last)));
 
   const repoRows = repos.map(({ repo, path }) => {
     const rt = tickets.filter((t) => t.repo === repo);
@@ -161,6 +184,6 @@ export async function scanAll(config, { now = new Date() } = {}) {
   return {
     version: 1, generatedAt: now.toISOString(), scanMs: Math.round(performance.now() - t0), roots,
     settings: { roots: configured, exclude, sources: config.sources ?? { roots: 'config.json', exclude: 'config.json' } },
-    repos: repoRows, requests, tickets, factory, sessions: sess.sessions, inbox, errors,
+    repos: repoRows, requests, tickets, factory, failures, sessions: sess.sessions, inbox, errors,
   };
 }

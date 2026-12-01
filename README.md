@@ -3,7 +3,8 @@
 A read-only local dashboard for workflow state. A zero-dependency Node scanner builds one JSON
 index of requests, tickets, attention items, factory jobs and recent sessions across your project
 folders; a tiny HTTP server on `127.0.0.1` serves it with one static page. Screens: Needs you,
-Requests, Tickets, Stale, Sessions, Settings.
+Requests, Tickets, Factory (gate/holdout per job, lessons, mutation score, recurring failures), Stale,
+Sessions, Settings.
 
 ## Run
 

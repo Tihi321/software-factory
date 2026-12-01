@@ -104,7 +104,7 @@ Types and their writer (unknown types are kept and shown):
 | `slice.done` | implement | when the child reports success |
 | `slice.failed` | implement | when the child reports failure |
 | `verify.passed` | implement | when verification finishes and passes |
-| `verify.failed` | implement | when verification finishes and fails |
+| `verify.failed` | implement | when verification finishes and fails; `data.fingerprint` (see below) |
 | `attention.opened` | the writer of the item: implement for its own, else director-scribe | when the item is added |
 | `attention.answered` | whoever relays the answer (director-scribe under a director, implement standalone) | when the answer is recorded |
 | `checker.verdict` | director-scribe | after director-checker returns |
@@ -112,6 +112,12 @@ Types and their writer (unknown types are kept and shown):
 | `ticket.done` | director-scribe under a director; implement standalone | on done (see `status` writers) |
 | `ticket.dropped` | director-scribe | on the user's word |
 | `note` | the current owner | any time |
+
+Fingerprint: `verify.failed` carries `data.fingerprint`, a stable id for the kind of failure,
+`<check>:<first failing test or error kind>` (for example `node --test:scan.test.js > inbox order`
+or `tsc:TS2322 src/scan/index.js`), with no line numbers, timestamps or other values that change
+between runs. The same bug in another ticket gets the same fingerprint, so the dashboard can group
+recurring failures. Events without one are not grouped.
 
 Handover: the scribe writes until `plan.approved`; implement owns the ticket from
 `implement.started` until `changelog.written` or `blocked`; then the scribe again. On resume
@@ -165,7 +171,9 @@ with `statusRaw`), then changelog.md exists (all boxes checked means done, else 
 any checked box means in-progress, then plan.md only means planned, else unknown.
 
 Inbox ("Needs you"): requests `waiting-on-user` (omitted when a linked ticket has an open attention item); open attention items; tickets with status
-`blocked`; factory jobs with stage `needs-human`. Sorted oldest `since` first.
+`blocked`; factory jobs with stage `needs-human`; a factory repo with proposed lessons
+(`<repo>#factory/lessons`, `since` null) or escaped mutants (`<repo>#factory/mutations`, `since` = the
+report's `at`). Sorted oldest `since` first, null last.
 
 Sessions: newest `sessionsPerRepo` per repo by file mtime; only `cwd`, `gitBranch` and the last
 `custom-title` (else last `agent-name`) are read. No message bodies or prompts are ever copied.
@@ -192,7 +200,13 @@ ISO 8601 strings or `null`; `repo` is the path relative to its root (for example
   events, discoveries`), `request`, `attention[]` (`id, what, status, asked, by, why, options[],
   recommendation, default, answer, open`), `events` (`count, badLines, last, recent[]`; `last` and `recent` items are `Event`; `recent` = last 10 valid events, newest first), `discoveries`
   (count), `lastActivity, stale, staleReason`
-- `factory[]`: `repo, file, jobs[]` (`id, title, branch, stage, round, decision, note, updated`)
+- `factory[]`: `repo, file, jobs[]` (`id, title, branch, stage, round, gate, holdout, decision, note, updated`;
+  `gate` and `holdout` are `pending`, `PASS`, `FAIL` or `null`), `lessons` (count of `- L-nnn` lines in
+  `factory/lessons.md`, `null` without the file), `proposed` (`- P-nnn` lines in `factory/lessons-proposed.md`
+  above `## Rejected`, or `null`), `mutations` (`at, caught, escaped, notInjected, escapedIds[]` from the header
+  and `## Escaped` list of `factory/mutations-report.md`, or `null`)
+- `failures[]`: `fingerprint, count, tickets[], first, last, detail`; `verify.failed` events grouped by
+  `data.fingerprint` across all tickets, most tickets first, then most occurrences; `detail` is from the latest
 - `sessions[]`: `id, repo, cwd, title, branch, lastActivity, sizeBytes`
 - `inbox[]`: `kind` (`request`, `attention`, `ticket`, `factory`), `key, repo, title, since, detail`
 - `errors[]`: `file, message`

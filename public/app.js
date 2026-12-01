@@ -1,6 +1,6 @@
 'use strict';
 // Read-only view. All data is rendered with textContent / createElement; never innerHTML.
-const TABS = [['needs', 'Needs you'], ['requests', 'Requests'], ['tickets', 'Tickets'], ['stale', 'Stale'], ['sessions', 'Sessions'], ['settings', 'Settings']];
+const TABS = [['needs', 'Needs you'], ['requests', 'Requests'], ['tickets', 'Tickets'], ['factory', 'Factory'], ['stale', 'Stale'], ['sessions', 'Sessions'], ['settings', 'Settings']];
 const state = { tab: 'needs', repo: '', q: '', index: null, error: null };
 
 const $ = (id) => document.getElementById(id);
@@ -107,6 +107,49 @@ function renderTickets(out, ix, onlyStale) {
   items.forEach((t) => out.appendChild(ticketRow(t)));
 }
 
+const verdictCls = (v) => (v === 'PASS' || v === 'APPROVE' ? 'pass' : v === 'FAIL' || v === 'ESCALATE' ? 'fail' : null);
+
+function renderFactory(out, ix) {
+  const repos = ix.factory.filter((f) => repoOk(f.repo));
+  out.appendChild(el('h2', null, 'Factory repos'));
+  if (!repos.length) out.appendChild(el('div', 'empty', 'No repo has a factory/board.json.'));
+  for (const f of repos) {
+    const jobs = f.jobs.filter((j) => matches(j.id, j.title, j.stage, j.note, f.repo));
+    const c = card(f.repo, `${f.jobs.length} jobs, ${f.jobs.filter((j) => j.stage === 'merged').length} merged`);
+    const m = f.mutations;
+    row(c,
+      chip(f.lessons === null ? 'no lessons.md' : `${f.lessons} lessons`),
+      f.proposed ? chip(`${f.proposed} proposed`, 'attention') : null,
+      m ? chip(`mutants: ${m.caught ?? '?'} caught / ${m.escaped ?? '?'} escaped`, m.escaped ? 'fail' : 'pass') : chip('no mutation run'),
+      m?.notInjected ? chip(`${m.notInjected} not injected`, 'stale') : null,
+      m ? el('span', 'sub', `measured ${ago(m.at)}`) : null);
+    if (m?.escapedIds.length) c.appendChild(el('div', 'sub', 'escaped: ' + m.escapedIds.join(', ')));
+    for (const j of jobs) {
+      const r = row(c, chip(j.stage || 'unknown', j.stage === 'needs-human' || j.stage === 'failed' ? 'attention' : j.stage === 'merged' ? 'done' : 'in-progress'),
+        el('span', null, `${j.id} ${j.title || ''}`),
+        j.round ? chip('round ' + j.round) : null,
+        j.gate ? chip('gate ' + j.gate, verdictCls(j.gate)) : null,
+        j.holdout ? chip('holdout ' + j.holdout, verdictCls(j.holdout)) : null,
+        j.decision ? chip(j.decision, verdictCls(j.decision)) : null);
+      r.title = j.note || '';
+      if (j.note && (j.stage === 'needs-human' || j.stage === 'failed')) c.appendChild(el('div', 'sub', j.note));
+    }
+    row(c, pathBtn(f.file));
+    out.appendChild(c);
+  }
+
+  out.appendChild(el('h2', null, 'Recurring failures (verify.failed fingerprints)'));
+  const fails = ix.failures.filter((f) => f.tickets.some((k) => repoOk(k.split('#')[0])) && matches(f.fingerprint, f.detail, ...f.tickets));
+  if (!fails.length) out.appendChild(el('div', 'empty', 'No fingerprinted failures.'));
+  for (const f of fails) {
+    const c = card(f.fingerprint, `${f.count}x in ${f.tickets.length} ticket${f.tickets.length === 1 ? '' : 's'} - last ${ago(f.last)}`,
+      f.tickets.length > 1 ? 'waiting' : '');
+    if (f.detail) c.appendChild(el('div', 'sub', f.detail));
+    row(c, ...f.tickets.map((k) => chip(k)));
+    out.appendChild(c);
+  }
+}
+
 function renderStale(out, ix) {
   out.appendChild(el('h2', null, 'Requests'));
   renderRequests(out, ix, true);
@@ -147,6 +190,7 @@ const RENDERERS = {
   needs: renderInbox,
   requests: (o, i) => renderRequests(o, i, false),
   tickets: (o, i) => renderTickets(o, i, false),
+  factory: renderFactory,
   stale: renderStale,
   sessions: renderSessions,
 };
@@ -155,6 +199,7 @@ function count(ix, id) {
   if (id === 'needs') return ix.inbox.length;
   if (id === 'requests') return ix.requests.length;
   if (id === 'tickets') return ix.tickets.length;
+  if (id === 'factory') return ix.factory.reduce((n, f) => n + f.jobs.length, 0);
   if (id === 'stale') return ix.requests.filter((r) => r.stale).length + ix.tickets.filter((t) => t.stale).length;
   if (id === 'settings') return ix.settings.roots.length;
   return ix.sessions.length;
